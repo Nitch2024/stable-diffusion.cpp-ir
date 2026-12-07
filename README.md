@@ -13,6 +13,49 @@ Diffusion model(SD,Flux,Wan,...) inference in pure C/C++
 ***Note that this project is under active development. \
 API and command-line option may change frequently.***
 
+## IR fork
+
+This is a fork of [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (branch `ir`, based
+on upstream commit `825c96f`) that adds image restoration with
+[X-Restormer](https://github.com/Andrew0613/X-Restormer). Each task has its own checkpoint. All of them run
+through the standard upscaler (`-M upscale`, or `load_upscaler` in DGL), and the architecture is detected from
+the weights.
+
+| Model | Original checkpoint | Output | What it does |
+| --- | --- | --- | --- |
+| `xrestormer-denoise` | `Denoising/denoise_300k.pth` | same size | Removes Gaussian noise |
+| `xrestormer-deblur` | `Deblurring/net_g_latest.pth` | same size | Removes motion blur |
+| `xrestormer-derain` | `Deraining/net_g_155000.pth` | same size | Removes rain streaks |
+| `xrestormer-dehaze` | `Dehazing/dehaze_300k.pth` | same size | Removes haze |
+| `xrestormer-sr-x4` | `SR/net_g_latest.pth` | 4x | Super-resolution |
+
+The checkpoints are in the authors'
+[Google Drive folder](https://drive.google.com/drive/folders/16WxegSAN_sescgrfW4ZMO4b6TcR_7T24) (104 MB each).
+Convert them to safetensors; the SR checkpoint needs `--scale 4` because the factor is not stored in it:
+
+```powershell
+python -m gdown --folder https://drive.google.com/drive/folders/16WxegSAN_sescgrfW4ZMO4b6TcR_7T24
+python scripts\convert_xrestormer.py X-Restormer\Denoising\denoise_300k.pth xrestormer-denoise.safetensors
+python scripts\convert_xrestormer.py X-Restormer\SR\net_g_latest.pth xrestormer-sr-x4.safetensors --scale 4
+```
+
+Restore an image from the command line:
+
+```powershell
+sd-cli -M upscale --upscale-model xrestormer-denoise.safetensors -i noisy.png -o clean.png
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--upscale-tile-size` | 128, raised to 512 | Tile size in input pixels; X-Restormer uses at least 512 |
+| `--backend` | best GPU | Device for the model, e.g. `cpu` or `vulkan1` |
+
+On an RTX 5070 Ti Laptop GPU (Vulkan), a 300x220 image takes about 1.2 s and a 768x1024 image 12-17 s, model
+load included. A 512 tile needs about 1.4 GB of VRAM. Output matches the PyTorch reference to within 0.2/255 on
+average when the image fits in one tile. Tiling has little effect on denoising, but dehazing depends on the whole
+image, so use a tile size that covers it when VRAM allows. See [X-Restormer](docs/models/xrestormer.md) for
+details and the full accuracy table.
+
 ## 🔥Important News
 
 * **2026/11/11** 🚀 stable-diffusion.cpp adds **Day-0 support for MiniMax-H3-Image**
