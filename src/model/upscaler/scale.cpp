@@ -2,10 +2,15 @@
 
 #include "model/upscaler/esrgan.hpp"
 #include "model/upscaler/mosr.hpp"
+#include "model/upscaler/xrestormer.hpp"
 #include "model_loader.h"
 
 namespace sd::upscaling {
     Description describe(const String2TensorStorage& tensors) {
+        if (tensors.count("patch_embed.proj.weight") && tensors.count("encoder_level1.0.spatial_attn.qkv.weight")) {
+            const auto config = XRestormerConfig::detect_from_weights(tensors);
+            return config.is_valid() ? Description{Architecture::XRestormer, config.scale} : Description{};
+        }
         if (tensors.count("gblocks.0.weight")) {
             const auto config = MoSRConfig::detect_from_weights(tensors);
             return config.is_valid() ? Description{Architecture::MoSR, config.scale} : Description{};
