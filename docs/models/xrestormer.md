@@ -43,8 +43,11 @@ Add `--fp16` to halve the file size.
 - Inputs are reflect padded on the right and bottom to a multiple of 64 (16 for
   the 4x model), then cropped back. This matches the reference test code.
 - The channel attention spans the whole tile, so small tiles change the result.
-  X-Restormer therefore raises `--upscale-tile-size` to at least 512. A 512 tile
-  needs about 1.4 GB of compute memory.
+  X-Restormer therefore raises `--upscale-tile-size` so the network sees at least
+  512x512 pixels: 512 input pixels for the restoration models, 128 for the 4x model
+  (which runs at the output size). A 512x512 network tile needs about 1.4 GB of
+  compute memory; for the 4x model, `--upscale-tile-size N` means a network tile of
+  4N, so memory grows 16x faster with N.
 - The SR model upsamples bilinearly first and runs at the output resolution, so
   it costs as much as restoring the 4x image.
 - Tiling is exact only when the image fits in one tile. Denoising and deblurring

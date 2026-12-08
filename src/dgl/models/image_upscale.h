@@ -15,6 +15,7 @@ struct GGMLRunner;
 struct ESRGAN;
 struct MoSR;
 struct XRestormer;
+struct NAFNet;
 
 namespace sd::dgl::models {
     class ImageUpscaleModel {
@@ -31,6 +32,7 @@ namespace sd::dgl::models {
         std::unique_ptr<ESRGAN> esrgan_;
         std::unique_ptr<MoSR> mosr_;
         std::unique_ptr<XRestormer> xrestormer_;
+        std::unique_ptr<NAFNet> nafnet_;
         std::vector<ggml_tensor*> weights_;
         uint64_t source_file_ = 0;
 

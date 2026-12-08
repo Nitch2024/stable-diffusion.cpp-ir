@@ -2,6 +2,7 @@
 
 #include "model/upscaler/esrgan.hpp"
 #include "model/upscaler/mosr.hpp"
+#include "model/upscaler/nafnet.hpp"
 #include "model/upscaler/xrestormer.hpp"
 #include "model_loader.h"
 
@@ -10,6 +11,10 @@ namespace sd::upscaling {
         if (tensors.count("patch_embed.proj.weight") && tensors.count("encoder_level1.0.spatial_attn.qkv.weight")) {
             const auto config = XRestormerConfig::detect_from_weights(tensors);
             return config.is_valid() ? Description{Architecture::XRestormer, config.scale} : Description{};
+        }
+        if (tensors.count("intro.weight") && tensors.count("ending.weight") && tensors.count("downs.0.weight")) {
+            const auto config = NAFNetConfig::detect_from_weights(tensors);
+            return config.is_valid() ? Description{Architecture::NAFNet, 1} : Description{};
         }
         if (tensors.count("gblocks.0.weight")) {
             const auto config = MoSRConfig::detect_from_weights(tensors);

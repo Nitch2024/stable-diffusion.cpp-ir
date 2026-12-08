@@ -9,7 +9,8 @@ namespace sd::upscaling {
     enum class Architecture { Unknown,
                               ESRGAN,
                               MoSR,
-                              XRestormer };
+                              XRestormer,
+                              NAFNet };
     struct Description {
         Architecture architecture = Architecture::Unknown;
         int scale                 = 0;

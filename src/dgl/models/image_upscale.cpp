@@ -1,17 +1,20 @@
 #include "dgl/models/image_upscale.h"
 
+#include <algorithm>
+
 #include "core/ggml_extend_backend.h"
 #include "core/util.h"
 #include "model/upscaler/esrgan.hpp"
 #include "model/upscaler/mosr.hpp"
 #include "model/upscaler/scale.hpp"
+#include "model/upscaler/nafnet.hpp"
 #include "model/upscaler/xrestormer.hpp"
 #include "model_manager.h"
 #include "runtime/tiling.h"
 
 namespace sd::dgl::models {
     namespace {
-        constexpr int kXRestormerMinTile = 512;
+        constexpr int kRestorerMinTile = 512;
     }
 
     ImageUpscaleModel::ImageUpscaleModel(const std::shared_ptr<ModelManager::ResourceHandle>& manager)
@@ -33,12 +36,18 @@ namespace sd::dgl::models {
         if (xrestormer_ != nullptr) {
             return xrestormer_.get();
         }
+        if (nafnet_ != nullptr) {
+            return nafnet_.get();
+        }
         return mosr_ != nullptr ? static_cast<GGMLRunner*>(mosr_.get()) : esrgan_.get();
     }
 
     int ImageUpscaleModel::scale() const {
         if (xrestormer_ != nullptr) {
             return xrestormer_->config.scale;
+        }
+        if (nafnet_ != nullptr) {
+            return 1;
         }
         if (mosr_ != nullptr) {
             return mosr_->config.scale;
@@ -81,6 +90,13 @@ namespace sd::dgl::models {
                 return nullptr;
             }
             model->xrestormer_->get_param_tensors(weights);
+        } else if (description.architecture == sd::upscaling::Architecture::NAFNet) {
+            model->nafnet_ = std::make_unique<NAFNet>(backend, tensors, manager);
+            if (model->nafnet_->net == nullptr) {
+                LOG_ERROR("unsupported NAFNet weights: '%s'", path.c_str());
+                return nullptr;
+            }
+            model->nafnet_->get_param_tensors(weights);
         } else if (description.architecture == sd::upscaling::Architecture::MoSR) {
             model->mosr_ = std::make_unique<MoSR>(backend, tensors, manager);
             if (model->mosr_->mosr_net == nullptr) {
@@ -129,14 +145,20 @@ namespace sd::dgl::models {
             if (model.xrestormer_ != nullptr) {
                 return model.xrestormer_->compute(n_threads, tensor);
             }
+            if (model.nafnet_ != nullptr) {
+                return model.nafnet_->compute(n_threads, tensor);
+            }
             return model.mosr_ != nullptr ? model.mosr_->compute(n_threads, tensor) : model.esrgan_->compute(n_threads, tensor);
         };
         const int scale = model.scale();
-        if (model.xrestormer_ != nullptr && tile_size > 0 && tile_size < kXRestormerMinTile) {
-            // X-Restormer's channel attention is global over the tile; small tiles shift
-            // its statistics and leave visible seams, so it gets a larger minimum.
-            LOG_INFO("X-Restormer: raising tile size from %d to %d", tile_size, kXRestormerMinTile);
-            tile_size = kXRestormerMinTile;
+        // X-Restormer's channel attention and NAFNet's channel pooling see the whole
+        // tile; small tiles shift their statistics and leave visible seams. The minimum
+        // counts network pixels, so the SR model (which runs at the output size) gets
+        // a proportionally smaller input tile.
+        const int min_tile = (model.xrestormer_ != nullptr || model.nafnet_ != nullptr) ? std::max(1, kRestorerMinTile / scale) : 0;
+        if (tile_size > 0 && tile_size < min_tile) {
+            LOG_INFO("%s: raising tile size from %d to %d", model.runner()->get_desc().c_str(), tile_size, min_tile);
+            tile_size = min_tile;
         }
         Tensor<float> output;
         if (tile_size <= 0 || (input.shape()[0] <= tile_size && input.shape()[1] <= tile_size)) {

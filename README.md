@@ -17,7 +17,8 @@ API and command-line option may change frequently.***
 
 This is a fork of [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (branch `ir`, based
 on upstream commit `825c96f`) that adds image restoration with
-[X-Restormer](https://github.com/Andrew0613/X-Restormer). Each task has its own checkpoint. All of them run
+[X-Restormer](https://github.com/Andrew0613/X-Restormer) and [NAFNet](https://github.com/megvii-research/NAFNet).
+Each task has its own checkpoint. All of them run
 through the standard upscaler (`-M upscale`, or `load_upscaler` in DGL), and the architecture is detected from
 the weights.
 
@@ -28,6 +29,9 @@ the weights.
 | `xrestormer-derain` | `Deraining/net_g_155000.pth` | same size | Removes rain streaks |
 | `xrestormer-dehaze` | `Dehazing/dehaze_300k.pth` | same size | Removes haze |
 | `xrestormer-sr-x4` | `SR/net_g_latest.pth` | 4x | Super-resolution |
+| `nafnet-sidd-width32/64` | `NAFNet-SIDD-width*.pth` | same size | Removes real camera noise (fast) |
+| `nafnet-gopro-width32/64` | `NAFNet-GoPro-width*.pth` | same size | Removes motion blur (fast) |
+| `nafnet-reds-width64` | `NAFNet-REDS-width64.pth` | same size | Removes motion blur and JPEG artifacts |
 
 The checkpoints are in the authors'
 [Google Drive folder](https://drive.google.com/drive/folders/16WxegSAN_sescgrfW4ZMO4b6TcR_7T24) (104 MB each).
@@ -39,6 +43,9 @@ python scripts\convert_xrestormer.py X-Restormer\Denoising\denoise_300k.pth xres
 python scripts\convert_xrestormer.py X-Restormer\SR\net_g_latest.pth xrestormer-sr-x4.safetensors --scale 4
 ```
 
+NAFNet checkpoints are single Google Drive files, converted with `scripts\convert_nafnet.py`; see
+[NAFNet](docs/models/nafnet.md) for the download links.
+
 Restore an image from the command line:
 
 ```powershell
@@ -47,14 +54,15 @@ sd-cli -M upscale --upscale-model xrestormer-denoise.safetensors -i noisy.png -o
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--upscale-tile-size` | 128, raised to 512 | Tile size in input pixels; X-Restormer uses at least 512 |
+| `--upscale-tile-size` | 128, raised to 512 | Tile size in input pixels; X-Restormer and NAFNet use at least 512 (128 for the 4x SR model, which runs at the output size) |
 | `--backend` | best GPU | Device for the model, e.g. `cpu` or `vulkan1` |
 
 On an RTX 5070 Ti Laptop GPU (Vulkan), a 300x220 image takes about 1.2 s and a 768x1024 image 12-17 s, model
 load included. A 512 tile needs about 1.4 GB of VRAM. Output matches the PyTorch reference to within 0.2/255 on
 average when the image fits in one tile. Tiling has little effect on denoising, but dehazing depends on the whole
 image, so use a tile size that covers it when VRAM allows. See [X-Restormer](docs/models/xrestormer.md) for
-details and the full accuracy table.
+details and the full accuracy table. NAFNet is faster: 0.4-0.8 s for 300x220 and about 2.5 s for 768x1024, matching PyTorch to
+within 0.02/255 on average ([details](docs/models/nafnet.md)).
 
 ## 🔥Important News
 
@@ -149,6 +157,7 @@ details and the full accuracy table.
   - Faster and memory efficient latent decoding with [TAESD](./docs/models/taesd.md)
   - Upscale images with [ESRGAN or MoSR](./docs/models/esrgan.md) and [Kandinsky ImageSR 2.0](./docs/models/kandinsky_imagesr.md)
   - Restore images (denoise, deblur, derain, dehaze, 4x SR) with [X-Restormer](./docs/models/xrestormer.md)
+  - Denoise and deblur images with [NAFNet](./docs/models/nafnet.md)
 - Supported backends
   - CPU (AVX, AVX2 and AVX512 support for x86 architectures)
   - CUDA
