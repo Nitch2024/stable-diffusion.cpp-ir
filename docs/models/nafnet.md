@@ -14,6 +14,18 @@ the weights. The output is the same size as the input.
 | NAFNet-GoPro-width64 | GoPro | Motion blur | 272 MB | [Google Drive](https://drive.google.com/file/d/1S0PVRbyTakYY9a82kujgZLbMihfNBLfC/view) |
 | NAFNet-REDS-width64 | REDS | Motion blur with JPEG artifacts | 272 MB | [Google Drive](https://drive.google.com/file/d/14D4V4raNYIOhETfcuuLI3bGLB-OYIv6X/view) |
 
+### Deraining models (ClearView)
+
+[ClearView](https://github.com/dronefreak/clearview) (Apache-2.0) trains the same NAFNet network to remove
+rain, on a mix of synthetic and real rain (Rain13K, DDN-Data, SPA-Data, RealRain-1k), so it holds up on real
+photos. Its block names differ from the authors' release; the converter detects and renames them.
+
+| Model | Width / blocks | Size (safetensors) | Download |
+| --- | --- | --- | --- |
+| NAFNet Small | 16, [1,1,1,1], middle 1 | 4.6 MB | [clearview-derain-nafnet-small](https://huggingface.co/dronefreak/clearview-derain-nafnet-small) |
+| NAFNet Mid | 32, [2,2,4,8], middle 4 | 57 MB | [clearview-derain-nafnet](https://huggingface.co/dronefreak/clearview-derain-nafnet) |
+| NAFNet Large | 64, [2,2,4,8], middle 12 | 465 MB | [clearview-derain-nafnet-large](https://huggingface.co/dronefreak/clearview-derain-nafnet-large) |
+
 The authors' "Baseline" models use a different network, and NAFSSR is stereo (left and right images), so
 neither is supported.
 
@@ -28,6 +40,13 @@ python scripts\convert_nafnet.py NAFNet-SIDD-width64.pth nafnet-sidd-width64.saf
 ```
 
 The ID after `gdown` is the file ID from the download link.
+
+The ClearView models are on Hugging Face as `model.safetensors` (or `.pth`); either converts:
+
+```powershell
+curl.exe -L -o clearview-nafnet.safetensors https://huggingface.co/dronefreak/clearview-derain-nafnet/resolve/main/model.safetensors
+python scripts\convert_nafnet.py clearview-nafnet.safetensors nafnet-derain.safetensors
+```
 
 The GoPro and REDS models are evaluated by the authors with TLC (test-time local converter): the global
 average pooling in each block becomes a 384-pixel sliding window. The checkpoints do not record this, so the
@@ -75,5 +94,8 @@ Gaussian noise (sigma 8) for denoising.
 | REDS-width64 | 768x1024 | 512 tiles | 0.22 | 17 (0.05% of pixels > 8) |
 | SIDD-width32 | 768x1024 | 512 tiles | 0.44 | 12 (0.01% of pixels > 8) |
 | SIDD-width64 | 768x1024 | 512 tiles | 0.70 | 16 (0.04% of pixels > 8) |
+
+ClearView deraining models against ClearView's own PyTorch code, on DA-CLIP's rainy sample (481x321, one
+tile): PSNR 63.7 dB (Small), 63.2 dB (Mid), 64.3 dB (Large); maximum difference 1/255.
 
 A 300x220 image takes 0.4-0.8 s and a 768x1024 image about 2.5 s, model load included.

@@ -33,6 +33,7 @@ the weights.
 | `nafnet-sidd-width32/64` | `NAFNet-SIDD-width*.pth` | same size | Removes real camera noise (fast) |
 | `nafnet-gopro-width32/64` | `NAFNet-GoPro-width*.pth` | same size | Removes motion blur (fast) |
 | `nafnet-reds-width64` | `NAFNet-REDS-width64.pth` | same size | Removes motion blur and JPEG artifacts |
+| `nafnet-derain(-small/-large)` | ClearView `model.safetensors` | same size | Removes rain (synthetic and real) |
 | `daclip-uir` | `daclip_ViT-B-32.pt` + `universal-ir.pth` | same size | One model for 10 degradations (noise, blur, JPEG, haze, rain, raindrops, low light, shadows, snow, inpainting); slow |
 
 The checkpoints are in the authors'
@@ -161,7 +162,7 @@ within 0.02/255 on average ([details](docs/models/nafnet.md)). DA-CLIP is a 100-
   - Faster and memory efficient latent decoding with [TAESD](./docs/models/taesd.md)
   - Upscale images with [ESRGAN or MoSR](./docs/models/esrgan.md) and [Kandinsky ImageSR 2.0](./docs/models/kandinsky_imagesr.md)
   - Restore images (denoise, deblur, derain, dehaze, 4x SR) with [X-Restormer](./docs/models/xrestormer.md)
-  - Denoise and deblur images with [NAFNet](./docs/models/nafnet.md)
+  - Denoise, deblur and derain images with [NAFNet](./docs/models/nafnet.md)
   - Universal image restoration with [DA-CLIP](./docs/models/daclip.md)
 - Supported backends
   - CPU (AVX, AVX2 and AVX512 support for x86 architectures)
