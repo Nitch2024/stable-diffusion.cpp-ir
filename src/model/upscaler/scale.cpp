@@ -1,5 +1,6 @@
 #include "model/upscaler/scale.hpp"
 
+#include "model/upscaler/daclip.hpp"
 #include "model/upscaler/esrgan.hpp"
 #include "model/upscaler/mosr.hpp"
 #include "model/upscaler/nafnet.hpp"
@@ -8,6 +9,8 @@
 
 namespace sd::upscaling {
     Description describe(const String2TensorStorage& tensors) {
+        if (DaCLIPUIR::is_daclip(tensors))
+            return {Architecture::DaCLIP, 1};
         if (tensors.count("patch_embed.proj.weight") && tensors.count("encoder_level1.0.spatial_attn.qkv.weight")) {
             const auto config = XRestormerConfig::detect_from_weights(tensors);
             return config.is_valid() ? Description{Architecture::XRestormer, config.scale} : Description{};

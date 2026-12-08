@@ -10,7 +10,8 @@ namespace sd::upscaling {
                               ESRGAN,
                               MoSR,
                               XRestormer,
-                              NAFNet };
+                              NAFNet,
+                              DaCLIP };
     struct Description {
         Architecture architecture = Architecture::Unknown;
         int scale                 = 0;

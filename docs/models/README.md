@@ -114,6 +114,7 @@ model guide.
 - [ESRGAN and MoSR](esrgan.md)
 - [X-Restormer image restoration](xrestormer.md)
 - [NAFNet denoising and deblurring](nafnet.md)
+- [DA-CLIP universal image restoration](daclip.md)
 - [Kandinsky ImageSR 2.0](kandinsky_imagesr.md)
 - [RelayVSR](relay_vsr.md)
 - [SeedVR2](seedvr2.md)

@@ -4,6 +4,7 @@
 
 #include "core/ggml_extend_backend.h"
 #include "core/util.h"
+#include "model/upscaler/daclip.hpp"
 #include "model/upscaler/esrgan.hpp"
 #include "model/upscaler/mosr.hpp"
 #include "model/upscaler/scale.hpp"
@@ -39,6 +40,9 @@ namespace sd::dgl::models {
         if (nafnet_ != nullptr) {
             return nafnet_.get();
         }
+        if (daclip_ != nullptr) {
+            return daclip_.get();
+        }
         return mosr_ != nullptr ? static_cast<GGMLRunner*>(mosr_.get()) : esrgan_.get();
     }
 
@@ -46,7 +50,7 @@ namespace sd::dgl::models {
         if (xrestormer_ != nullptr) {
             return xrestormer_->config.scale;
         }
-        if (nafnet_ != nullptr) {
+        if (nafnet_ != nullptr || daclip_ != nullptr) {
             return 1;
         }
         if (mosr_ != nullptr) {
@@ -90,6 +94,13 @@ namespace sd::dgl::models {
                 return nullptr;
             }
             model->xrestormer_->get_param_tensors(weights);
+        } else if (description.architecture == sd::upscaling::Architecture::DaCLIP) {
+            model->daclip_ = std::make_unique<DaCLIPUIR>(backend, tensors, manager);
+            if (!model->daclip_->valid()) {
+                LOG_ERROR("unsupported DA-CLIP weights: '%s'", path.c_str());
+                return nullptr;
+            }
+            model->daclip_->get_param_tensors(weights);
         } else if (description.architecture == sd::upscaling::Architecture::NAFNet) {
             model->nafnet_ = std::make_unique<NAFNet>(backend, tensors, manager);
             if (model->nafnet_->net == nullptr) {
@@ -125,7 +136,9 @@ namespace sd::dgl::models {
             LOG_ERROR("register upscaler weights failed: '%s'", path.c_str());
             return nullptr;
         }
-        model->runner()->set_conv2d_direct_enabled(conv_direct);
+        // DA-CLIP runs its U-Net 100 times per tile; direct convolution is about twice as
+        // fast as im2col there.
+        model->runner()->set_conv2d_direct_enabled(conv_direct || model->daclip_ != nullptr);
         LOG_INFO("Upscaler architecture: %s, weight type: %s", model->runner()->get_desc().c_str(), ggml_type_name(weight_type));
         return model;
     }
@@ -148,6 +161,9 @@ namespace sd::dgl::models {
             if (model.nafnet_ != nullptr) {
                 return model.nafnet_->compute(n_threads, tensor);
             }
+            if (model.daclip_ != nullptr) {
+                return model.daclip_->compute(n_threads, tensor);
+            }
             return model.mosr_ != nullptr ? model.mosr_->compute(n_threads, tensor) : model.esrgan_->compute(n_threads, tensor);
         };
         const int scale = model.scale();
@@ -155,7 +171,15 @@ namespace sd::dgl::models {
         // tile; small tiles shift their statistics and leave visible seams. The minimum
         // counts network pixels, so the SR model (which runs at the output size) gets
         // a proportionally smaller input tile.
-        const int min_tile = (model.xrestormer_ != nullptr || model.nafnet_ != nullptr) ? std::max(1, kRestorerMinTile / scale) : 0;
+        if (model.daclip_ != nullptr) {
+            // DA-CLIP reads the degradation type from a 224x224 view of the whole image,
+            // once, before tiling.
+            if (!model.daclip_->encode(n_threads, rgb)) {
+                LOG_ERROR("DA-CLIP encode failed");
+                return {};
+            }
+        }
+        const int min_tile = (model.xrestormer_ != nullptr || model.nafnet_ != nullptr || model.daclip_ != nullptr) ? std::max(1, kRestorerMinTile / scale) : 0;
         if (tile_size > 0 && tile_size < min_tile) {
             LOG_INFO("%s: raising tile size from %d to %d", model.runner()->get_desc().c_str(), tile_size, min_tile);
             tile_size = min_tile;
